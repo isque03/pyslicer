@@ -107,6 +107,24 @@ def _check_infill_work(contours, y1, y2, spacing):
         raise InputError("Infill exceeds the row or intersection work limit")
 
 
+def _row_intersections(uas, meta, ray, row, z):
+    """Intersection objects for every hit of one scan ray."""
+    intersections = []
+    for i, ua in enumerate(uas):
+        if np.isnan(ua):
+            continue
+        contour, seg_idx = meta[i]
+        intersection = Intersection()
+        intersection.uparam = float(ua)
+        intersection.row = row
+        intersection.ray = ray.copy()
+        intersection.contour = contour
+        intersection.segmentIndex = seg_idx
+        intersection.z = z
+        intersections.append(intersection)
+    return intersections
+
+
 def simple_linear_infill(
     contours, z, spacing=2.0, min_extrude=1.0, angle=45.0, name="unnamed"
 ):
@@ -132,24 +150,12 @@ def simple_linear_infill(
             raise InputError("Infill exceeds the row or intersection work limit")
         v1 = Vertex(x1, cur_y, z)
         v2 = Vertex(x2, cur_y, z)
-        l = Line.withVerticies(v1, v2)
-        l.rotate(angle, l.pointOnLine(0.5))
-        ray0 = np.array([l.verticies[0].x, l.verticies[0].y])
-        ray1 = np.array([l.verticies[1].x, l.verticies[1].y])
+        scan = Line.withVerticies(v1, v2)
+        scan.rotate(angle, scan.pointOnLine(0.5))
+        ray0 = np.array([scan.verticies[0].x, scan.verticies[0].y])
+        ray1 = np.array([scan.verticies[1].x, scan.verticies[1].y])
         uas = _ray_segment_u(ray0, ray1, segs)
-        intersections = []
-        for i, ua in enumerate(uas):
-            if np.isnan(ua):
-                continue
-            contour, seg_idx = meta[i]
-            intersection = Intersection()
-            intersection.uparam = float(ua)
-            intersection.row = row_count
-            intersection.ray = l.copy()
-            intersection.contour = contour
-            intersection.segmentIndex = seg_idx
-            intersection.z = z
-            intersections.append(intersection)
+        intersections = _row_intersections(uas, meta, scan, row_count, z)
 
         row_count += 1
         if len(intersections) % 2 == 1:

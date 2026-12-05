@@ -69,6 +69,48 @@ def _check_preview_coordinate(value):
         raise InputError(f"G-code preview coordinates must be finite and within ±{MAX_COORDINATE_MM:,} mm")
 
 
+def _layer_marker_z(raw, layer_count):
+    """Z of a ``;; New Layer Z:`` marker line (None when unparsable)."""
+    if layer_count == MAX_LAYERS:
+        raise InputError(f"G-code preview exceeds the {MAX_LAYERS:,}-layer limit")
+    m = _LAYER_RE.search(raw)
+    zval = float(m.group(1)) if m else None
+    if zval is not None:
+        _check_preview_coordinate(zval)
+    return zval
+
+
+def _read_g1_params(line, feed):
+    """Validated axis/E/F words of a G1 line and the feed in effect after it."""
+    params = {match[1].upper(): float(match[2]) for match in _G1_RE.finditer(line)}
+    if not all(math.isfinite(value) for value in params.values()):
+        raise InputError("G-code preview moves must be finite")
+    for axis in params.keys() & {"X", "Y", "Z"}:
+        _check_preview_coordinate(params[axis])
+    if "F" in params:
+        if abs(params["F"]) > MAX_FEED_MM_MIN:
+            raise InputError(f"G-code preview feed must be within ±{MAX_FEED_MM_MIN:,} mm/min")
+        feed = params["F"]
+    return params, feed
+
+
+def _movement_flags(params, pos, new):
+    """(xy_moved, any_moved) for a move from ``pos`` to ``new`` (x, y, z tuples)."""
+    x, y, z = pos
+    nx, ny, nz = new
+    xy_known = None not in (x, y, nx, ny)
+    xy_moved = (
+        xy_known and ("X" in params or "Y" in params) and (nx != x or ny != y)
+    )
+    any_moved = (
+        xy_known
+        and None not in (z, nz)
+        and bool(params.keys() & {"X", "Y", "Z"})
+        and (nx != x or ny != y or nz != z)
+    )
+    return xy_moved, any_moved
+
+
 def parse_gcode(gcode: str) -> tuple[list[dict], list[dict]]:
     """
     One pass over G-code → (layers, moves).
@@ -90,12 +132,7 @@ def parse_gcode(gcode: str) -> tuple[list[dict], list[dict]]:
 
     for raw in _gcode_lines(gcode):
         if raw.startswith(";; New Layer Z:"):
-            if len(layers) == MAX_LAYERS:
-                raise InputError(f"G-code preview exceeds the {MAX_LAYERS:,}-layer limit")
-            m = _LAYER_RE.search(raw)
-            zval = float(m.group(1)) if m else None
-            if zval is not None:
-                _check_preview_coordinate(zval)
+            zval = _layer_marker_z(raw, len(layers))
             current = {"z": zval, "extrude": [], "travel": []}
             layers.append(current)
             if z is None and zval is not None:
@@ -103,50 +140,17 @@ def parse_gcode(gcode: str) -> tuple[list[dict], list[dict]]:
             continue
 
         line = raw.split(";", 1)[0].strip()
-        if not line or current is None:
-            continue
-        if line[:2].upper() != "G1":
+        if not line or current is None or line[:2].upper() != "G1":
             continue
 
-        params = {match[1].upper(): float(match[2]) for match in _G1_RE.finditer(line)}
-        if not all(math.isfinite(value) for value in params.values()):
-            raise InputError("G-code preview moves must be finite")
-        for axis in params.keys() & {"X", "Y", "Z"}:
-            _check_preview_coordinate(params[axis])
-        if "F" in params:
-            if abs(params["F"]) > MAX_FEED_MM_MIN:
-                raise InputError(f"G-code preview feed must be within ±{MAX_FEED_MM_MIN:,} mm/min")
-            feed = params["F"]
+        params, feed = _read_g1_params(line, feed)
         nx = params.get("X", x)
         ny = params.get("Y", y)
         nz = params.get("Z", z)
         ne = params.get("E", e)
 
-        if x is None and nx is not None:
-            x = nx
-        if y is None and ny is not None:
-            y = ny
-        if z is None and nz is not None:
-            z = nz
-
-        xy_moved = (
-            x is not None
-            and y is not None
-            and nx is not None
-            and ny is not None
-            and ("X" in params or "Y" in params)
-            and (nx != x or ny != y)
-        )
-        any_moved = (
-            x is not None
-            and y is not None
-            and z is not None
-            and nx is not None
-            and ny is not None
-            and nz is not None
-            and ("X" in params or "Y" in params or "Z" in params)
-            and (nx != x or ny != y or nz != z)
-        )
+        x, y, z = (old if old is not None else new for old, new in zip((x, y, z), (nx, ny, nz)))
+        xy_moved, any_moved = _movement_flags(params, (x, y, z), (nx, ny, nz))
         extruding = "E" in params and ne > last_e
 
         if any_moved or xy_moved:
@@ -170,10 +174,7 @@ def parse_gcode(gcode: str) -> tuple[list[dict], list[dict]]:
 
         if xy_moved:
             seg = ((x, y), (nx, ny))
-            if extruding:
-                current["extrude"].append(seg)
-            else:
-                current["travel"].append(seg)
+            current["extrude" if extruding else "travel"].append(seg)
 
         x = nx if nx is not None else x
         y = ny if ny is not None else y
