@@ -89,12 +89,54 @@ def _write_wipe_moves(model, f, points, travel_feed):
         f.write(f"G1 F{travel_feed:.6f} X{x:.6f} Y{y:.6f}\n")
 
 
+def _fill_placeholders(text, model, **extra):
+    """Substitute {name} placeholders; plain replace so other braces survive."""
+    values = {
+        "print_temperature": f"{model.print_temperature:g}",
+        "bed_temperature": f"{(model.bed_temperature or 0):g}",
+    }
+    values.update({k: f"{v:g}" for k, v in extra.items()})
+    for key, val in values.items():
+        text = text.replace("{" + key + "}", val)
+    return text
+
+
+def _write_skirt(model, f, layer, e, last_z, last_xy, pirsquared, outer_scale):
+    """Print skirt/brim loops (outermost first) at outer-perimeter speed."""
+    cruise = float(model.outer_perimeter_speed) * outer_scale
+    f.write(";; Skirt/brim\n")
+    for contour in layer.skirt:
+        if not contour.segments:
+            continue
+        if last_z != contour.zlevel:
+            e = retract(model, e, f)
+            f.write(f"G1 F{model.default_z_speed:.6f} Z{contour.zlevel:.6f}\n")
+            e = extrude(model, e, f)
+            last_z = contour.zlevel
+        feeds = _plan_feeds(model, contour.segments, cruise, closed=True)
+        f.write(f"G1 F{cruise:.6f}\n")
+        last_feed = cruise
+        for idx, segment in enumerate(contour.segments):
+            amount = model.volume_extruded(segment) / pirsquared
+            seg_feed = feeds[idx] if idx < len(feeds) else cruise
+            e, last_feed = write_segment_gcode(
+                model, f, idx, segment, e, amount, seg_feed, last_feed=last_feed
+            )
+            last_xy = (segment.verticies[1].x, segment.verticies[1].y)
+    return e, last_z, last_xy
+
+
 def write_gcode(model, filename):
     logger.info("Writing %s", filename)
     with open(filename, "w", encoding="utf-8") as f:
-        f.write(f"M109 S{model.print_temperature} ; Heat up to {model.print_temperature}C\n")
-        f.write("G90       ; Use absolute coordinates\n")
-        f.write("G21       ; Set units to millimeters\n")
+        custom_start = model.start_gcode is not None
+        if not custom_start:
+            if model.bed_temperature:
+                f.write(f"M140 S{model.bed_temperature:g} ; Bed heat\n")
+                f.write(f"M190 S{model.bed_temperature:g} ; Wait for bed\n")
+            f.write(f"M109 S{model.print_temperature} ; Heat up to {model.print_temperature}C\n")
+            f.write("G90       ; Use absolute coordinates\n")
+            f.write("G21       ; Set units to millimeters\n")
         f.write(
             f"; pyslicer planning: "
             f"outer={model.outer_perimeter_speed / 60.0:.1f}mm/s "
@@ -105,6 +147,13 @@ def write_gcode(model, filename):
             f"corner={model.max_corner_speed / 60.0:.1f}mm/s "
             f"min_angle={model.min_corner_angle:.0f}deg\n"
         )
+        if custom_start:
+            f.write(_fill_placeholders(model.start_gcode, model).rstrip("\n") + "\n")
+            # The writer emits absolute XY/E: force the modes regardless of the profile.
+            f.write("G90       ; Use absolute coordinates\n")
+            f.write("G21       ; Set units to millimeters\n")
+            f.write("M82       ; Use absolute distances for extrusion\n")
+            f.write("G92 E0    ; Zero extruder\n")
         pa_line = pressure_advance_gcode(model.firmware, model.pressure_advance)
         if pa_line:
             f.write(f"{pa_line}\n")
@@ -114,12 +163,13 @@ def write_gcode(model, filename):
                 f"(firmware={model.firmware})\n"
             )
         f.write("M106 S0   ; Fan Off\n")
-        f.write("G28       ; Home all axes\n")
-        f.write("G92 E0    ; Zero extruder\n")
-        f.write("M82       ; Use absolute distances for extrusion\n")
-        f.write("G92 E0    ; Zero extruder\n")
-        f.write("G1 F200 E8  ; prime extruder\n")
-        f.write("G92 E0    ; Zero extruder\n")
+        if not custom_start:
+            f.write("G28       ; Home all axes\n")
+            f.write("G92 E0    ; Zero extruder\n")
+            f.write("M82       ; Use absolute distances for extrusion\n")
+            f.write("G92 E0    ; Zero extruder\n")
+            f.write("G1 F200 E8  ; prime extruder\n")
+            f.write("G92 E0    ; Zero extruder\n")
         f.write("M117 Printing.\n")
         f.write("\n")
         e = 0.0000
@@ -134,6 +184,8 @@ def write_gcode(model, filename):
 
         for layer_index, layer in enumerate(model.layers):
             f.write(f";; New Layer Z: {layer.z} \n")
+            if layer_index == 2 and model.fan_speed:
+                f.write(f"M106 S{int(model.fan_speed)} ; Fan on from layer 3\n")
             infill_for_est = model.infillAtLayer.get(layer.z, [])
             outer_t, inner_t, infill_t = estimate_layer_feature_times(
                 layer, model, infill_for_est
@@ -141,7 +193,16 @@ def write_gcode(model, filename):
             outer_scale, inner_scale, infill_scale = layer_speed_scales(
                 model, outer_t, inner_t, infill_t
             )
+            if layer_index == 0 and model.first_layer_speed:
+                cap = float(model.first_layer_speed)
+                outer_scale = min(outer_scale, cap / model.outer_perimeter_speed)
+                inner_scale = min(inner_scale, cap / model.inner_perimeter_speed)
+                infill_scale = min(infill_scale, cap / model.infill_speed)
             prev_paths = previous_layer_outer_paths(model.layers, layer_index)
+            if layer.skirt:
+                e, last_z, last_xy = _write_skirt(
+                    model, f, layer, e, last_z, last_xy, pirsquared, outer_scale
+                )
 
             contour_index = 0
             while True:
@@ -312,6 +373,23 @@ def write_gcode(model, filename):
                 run_start, len(infill), e, last_feed, last_xy
             )
 
+        if model.end_gcode is not None:
+            top = model.layers[-1].z if model.layers else 0.0
+            park = top + 10.0
+            if model.max_z:
+                park = min(park, float(model.max_z))
+            f.write(
+                _fill_placeholders(
+                    model.end_gcode,
+                    model,
+                    print_height=top,
+                    park_z=park,
+                    bed_x=model.bed_x or 0,
+                    bed_y=model.bed_y or 0,
+                ).rstrip("\n")
+                + "\n"
+            )
+            return
         f.write("M106 S0 ; Fan off\n")
         f.write(f"M104 S0 ; Heat off {model.print_temperature}C\n")
         f.write("M140 S0 ; Bed heat off\n")

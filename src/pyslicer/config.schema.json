@@ -195,7 +195,12 @@
     },
     "firmware": {
       "type": "string",
-      "enum": ["none", "klipper", "marlin", "rrf"],
+      "enum": [
+        "none",
+        "klipper",
+        "marlin",
+        "rrf"
+      ],
       "description": "Firmware dialect for optional pressure-advance start G-code. none emits nothing."
     },
     "pressure_advance": {
@@ -248,7 +253,12 @@
     },
     "seam_position": {
       "type": "string",
-      "enum": ["aligned", "nearest", "rear", "none"],
+      "enum": [
+        "aligned",
+        "nearest",
+        "rear",
+        "none"
+      ],
       "description": "Where to place the Z-seam on closed perimeters."
     },
     "wipe_distance": {
@@ -264,6 +274,103 @@
       "type": "number",
       "minimum": 0,
       "description": "Shorten closed perimeter loops by this many mm at the seam."
+    },
+    "bed_x": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Bed size along X in mm. Enables centring and the bounds check."
+    },
+    "bed_y": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Bed size along Y in mm. Enables centring and the bounds check."
+    },
+    "max_z": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Maximum printable height in mm. Taller models are rejected."
+    },
+    "bed_margin": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Keep-out distance from every bed edge in mm for part, skirt and brim."
+    },
+    "origin_center": {
+      "type": "boolean",
+      "description": "True when the printer's (0,0) is the bed centre; false for a front-left origin."
+    },
+    "place_on_bed": {
+      "type": "boolean",
+      "description": "Drop the model to Z=0 and centre it on the bed (when bed_x/bed_y are set). Set false to slice where the STL puts it."
+    },
+    "bed_temperature": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Bed temperature in C. Omit for no bed heating commands."
+    },
+    "fan_speed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 255,
+      "description": "Part-cooling fan PWM 0-255. Off for layers 1-2, on from layer 3."
+    },
+    "start_gcode": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "description": "Start G-code (string or list of lines). Placeholders: {print_temperature}, {bed_temperature}. Replaces the built-in header."
+    },
+    "end_gcode": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "description": "End G-code (string or list of lines). Placeholders: {print_temperature}, {bed_temperature}, {print_height} (model top, mm), {park_z} (safe absolute Z to park at), {bed_x}, {bed_y}. Replaces the built-in footer."
+    },
+    "first_layer_speed": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Cap on all print speeds for the first layer in mm/s."
+    },
+    "top_solid_layers": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Solid layers under every top surface."
+    },
+    "bottom_solid_layers": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Solid layers above every bottom surface."
+    },
+    "skirt_loops": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Number of skirt loops printed around the first layer (0 = off)."
+    },
+    "skirt_distance": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Gap in mm between the part (or brim) and the skirt."
+    },
+    "brim_width": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Brim width in mm around the first layer (0 = off)."
     }
   }
 }

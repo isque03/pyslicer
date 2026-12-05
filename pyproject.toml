@@ -48,7 +48,7 @@ pyslicer-demo = "pyslicer.demo:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-pyslicer = ["config.schema.json"]
+pyslicer = ["config.schema.json", "profiles/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

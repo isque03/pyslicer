@@ -1,0 +1,80 @@
+# pyslicer printer profile: Creality Ender 5 (stock, Bowden, 220x220x300)
+# UNTESTED ON HARDWARE. Do not run unsupervised. Verify the start/end G-code with
+# the MakerSpace Fab Tech and watch the whole first layer of a first print.
+#
+# Value sources (no value below was measured on a printer):
+#   bed_x/bed_y/max_z   vendor spec: 220x220x300 mm print volume
+#   origin_center       false: Marlin and Bambu plain G-code both use a front-left 0,0
+#   nozzle/filament     task brief: 0.4 mm nozzle, 1.75 mm filament
+#   temperatures        task brief: PLA 210 C nozzle / 60 C bed (generic PLA values)
+#   retraction          Bowden-tube typical, ~5 mm at 40 mm/s (community default)
+#   speeds              conservative PLA values chosen by us, not vendor numbers
+#   bed_margin 6        keeps part and skirt clear of the purge line at Y=5 and the bed edge
+#   start/end G-code    minimal Marlin-style commands, written from general Marlin knowledge
+#                       (G28, M104/M109, M140/M190, M106, M84), not copied from a vendor file
+bed_x: 220
+bed_y: 220
+max_z: 300
+origin_center: false
+bed_margin: 6
+
+nozzle_diameter: 0.4
+layer_height: 0.2
+filament_diameter: 1.75
+print_temperature: 210
+bed_temperature: 60
+fan_speed: 255          # off for layers 1-2, full from layer 3
+
+# number_perimeters counts shells beyond the first: 2 prints 3 walls.
+number_perimeters: 2
+infill_density: 0.15
+top_solid_layers: 5
+bottom_solid_layers: 4
+skirt_loops: 2
+skirt_distance: 3
+brim_width: 0
+
+retract_amount: 5
+retract_speed: 2400      # mm/min
+unretract_speed: 2400    # mm/min
+minimum_retract_travel: 2
+default_travel_speed: 6000  # mm/min
+default_z_speed: 600        # mm/min
+first_layer_speed: 20         # mm/s
+outer_speed: 35
+inner_speed: 45
+infill_speed: 45
+max_accel: 500
+min_layer_time: 8
+
+start_gcode: |
+  ; --- ender5: heat, home, purge ---
+  M140 S{bed_temperature}   ; start bed heating
+  M104 S150              ; nozzle only warm for homing (no ooze, no hot-end strain)
+  M190 S{bed_temperature}   ; wait for bed
+  M109 S150              ; wait for homing temperature
+  G28                  ; home all axes
+  G90                  ; absolute XYZ
+  M82                  ; absolute extruder
+  G92 E0
+  G1 Z5 F600           ; lift before any XY travel
+  M104 S{print_temperature}
+  G1 X10 Y5 F3000      ; front edge, inside the bed
+  M109 S{print_temperature}   ; wait for print temperature
+  G1 Z0.3 F600
+  G1 E2 F200           ; prime
+  G1 X110 Y5 E8 F1200  ; purge line along the front edge
+  G1 Z2 F600
+  G1 X110 Y40 F3000    ; step off the purge line so the first layer does not drag through it
+  G92 E0
+end_gcode: |
+  ; --- ender5: finish ---
+  M83                  ; relative extruder for the retract
+  G1 E-3 F1800
+  M82
+  M104 S0              ; nozzle off
+  M140 S0              ; bed off
+  M106 S0              ; fan off
+  G90                  ; absolute: never a relative Z move
+  G1 Z{park_z} F600    ; model top + 10 mm (capped at max_z)
+  M84                  ; motors off
