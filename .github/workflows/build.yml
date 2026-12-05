@@ -25,7 +25,26 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install '.[dev]'
+      # fail_under in pyproject.toml is the coverage minimum
       - run: python -m pytest --cov=pyslicer
+
+  quality:
+    name: Static analysis and complexity
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - run: python -m pip install ruff lizard
+      - name: Static analysis (ruff)
+        run: ruff check src tests scripts
+      - name: Cyclomatic complexity must not exceed 25 (lizard)
+        # -L is raised so only complexity (-C) can fail the build.
+        run: lizard -C 25 -L 100000 -w src scripts
 
   package:
     needs: test
@@ -93,7 +112,7 @@ jobs:
 
   build-passed:
     name: Build passed
-    needs: [test, package, install]
+    needs: [test, quality, package, install]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -101,9 +120,11 @@ jobs:
       - name: Require every build and install job to succeed
         env:
           TEST_RESULT: ${{ needs.test.result }}
+          QUALITY_RESULT: ${{ needs.quality.result }}
           PACKAGE_RESULT: ${{ needs.package.result }}
           INSTALL_RESULT: ${{ needs.install.result }}
         run: |
           test "$TEST_RESULT" = success
+          test "$QUALITY_RESULT" = success
           test "$PACKAGE_RESULT" = success
           test "$INSTALL_RESULT" = success

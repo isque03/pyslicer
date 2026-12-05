@@ -1,10 +1,7 @@
 """Infill path generation — known segment hits."""
 
-import math
 
 from pyslicer.geometry.contour import Contour
-from pyslicer.geometry.line import Line
-from pyslicer.geometry.vertex import Vertex
 from pyslicer.infill.linear import simple_linear_infill
 
 

@@ -390,11 +390,11 @@ def test_ender3_cube_gcode_properties(tmp_path):
 def test_fan_off_first_layers_on_from_third(tmp_path):
     text = _slice(tmp_path, CUBE, "ender3", "-l", "0.5")
     lines = text.splitlines()
-    fan_on = [i for i, l in enumerate(lines) if l.startswith("M106 S255")]
-    layer_idx = [i for i, l in enumerate(lines) if l.startswith(";; New Layer Z")]
+    fan_on = [i for i, ln in enumerate(lines) if ln.startswith("M106 S255")]
+    layer_idx = [i for i, ln in enumerate(lines) if ln.startswith(";; New Layer Z")]
     assert len(fan_on) == 1
     assert layer_idx[2] < fan_on[0] < layer_idx[3]
-    assert not any(l.startswith("M106 S255") for l in lines[: layer_idx[2]])
+    assert not any(ln.startswith("M106 S255") for ln in lines[: layer_idx[2]])
 
 
 def test_first_layer_speed_caps_print_moves(tmp_path):

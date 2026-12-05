@@ -154,11 +154,11 @@ def test_rotate_90_about_midpoint():
 
 
 def test_remove_duplicate_intersections():
-    class I:
+    class Hit:
         def __init__(self, u):
             self.uparam = u
 
-    items = [I(0.0), I(0.5), I(0.5 + 1e-9), I(1.0)]
+    items = [Hit(0.0), Hit(0.5), Hit(0.5 + 1e-9), Hit(1.0)]
     Math.remove_duplicate_intersections(items)
     assert len(items) == 3
 
