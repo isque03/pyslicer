@@ -5,9 +5,7 @@ import sys
 
 from pyslicer.constants import CLIPPER_SCALE_FACTOR
 from pyslicer.geometry.exceptions import (
-    CoincidentLines,
     NonIntersectingLines,
-    ParallelLines,
 )
 from pyslicer.geometry.line import Line
 from pyslicer.geometry.vertex import Vertex

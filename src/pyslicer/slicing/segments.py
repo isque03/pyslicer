@@ -12,6 +12,7 @@ from pyslicer.geometry.line import Line
 logger = logging.getLogger(__name__)
 
 _CLOSE_EPS = 0.1  # max squared-distance for a head/tail stitch
+_CLOSURE_EPS = 1e-8  # squared distance below which a seam gap counts as closed
 _CLOSE_DIST = sqrt(_CLOSE_EPS)
 # Cell size so ±2 Moore neighborhood covers the stitch ball (2D; Z is planar).
 _GRID = _CLOSE_DIST / 2.0
@@ -159,7 +160,10 @@ def join_segments(segments):
     used_ids = {id(segs[i]) for i in range(n) if not alive[i]}
     segments[:] = [s for s in segments if id(s) not in used_ids]
 
-    contour.closed = contour.is_closed()
+    end, start = contour.segments[-1].verticies[1], contour.segments[0].verticies[0]
+    gap2 = (end.x - start.x) ** 2 + (end.y - start.y) ** 2 + (end.z - start.z) ** 2
+    # Same tolerance the stitcher uses to stop: sub-0.1 um float noise is closed.
+    contour.closed = contour.is_closed() or gap2 <= _CLOSURE_EPS
     if not contour.closed:
         gap = Line.withVerticies(
             contour.segments[-1].verticies[1], contour.segments[0].verticies[0]

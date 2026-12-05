@@ -106,3 +106,14 @@ def test_join_follows_short_edge_all_the_way_back_to_start():
     assert contour.closed
     assert len(contour.segments) == 5
     assert segments == []
+
+
+def test_join_closes_loop_with_sub_micron_gap():
+    # 3e-7 mm seam noise must not read as an open contour.
+    segments = [
+        _seg(0, 0, 1, 0),
+        _seg(1, 0, 1, 1),
+        _seg(1, 1, 0, 1),
+        _seg(0, 1, 3e-7, 0),
+    ]
+    assert join_segments(segments).closed

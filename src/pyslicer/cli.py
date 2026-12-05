@@ -15,10 +15,13 @@ from pyslicer.config import (
     validate_model_settings,
 )
 from pyslicer.geometry.contour import Contour
-from pyslicer.infill import simple_linear_infill
 from pyslicer.limits import require_distinct_paths
+from pyslicer.printers import list_printers, load_printer_profile
 from pyslicer.mesh import Model, read_file
+from pyslicer.mesh.placement import place_on_bed
 from pyslicer.slicing import slice_model
+from pyslicer.slicing.skirt import build_skirt
+from pyslicer.slicing.solid import build_infill
 from pyslicer.timer import Timer
 
 # Seeded for every CLI run so --config and no-config share the same baseline.
@@ -50,12 +53,30 @@ _CLI_SETTING_DESTS = frozenset(
 )
 
 
+class _ListPrinters(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        for name in list_printers():
+            print(name)
+        parser.exit()
+
+
 def build_arg_parser():
     parser = argparse.ArgumentParser(
         description="An STL slicer for producing 3D printer gcode."
     )
     parser.add_argument("stl", help="STL file to be sliced.")
     parser.add_argument("output", help="Output path for generated gcode.")
+    parser.add_argument(
+        "--printer",
+        metavar="NAME",
+        help="Built-in printer profile (see --list-printers). Applied before --config.",
+    )
+    parser.add_argument(
+        "--list-printers",
+        action=_ListPrinters,
+        nargs=0,
+        help="List built-in printer profiles and exit.",
+    )
     parser.add_argument(
         "--config",
         metavar="PATHS",
@@ -173,6 +194,9 @@ def configure_model(args) -> Model:
     """Build a Model with CLI historical defaults → YAML layers → CLI overrides."""
     model = Model()
     apply_settings_to_model(model, _CLI_HISTORICAL_DEFAULTS)
+    printer = getattr(args, "printer", None)
+    if printer:
+        apply_settings_to_model(model, load_printer_profile(printer))
     config_arg = getattr(args, "config", None)
     if config_arg:
         paths = parse_config_paths(config_arg)
@@ -237,6 +261,7 @@ def run(args):
     with Timer() as total_time:
         with Timer() as read_time:
             read_file(args.stl, model)
+            place_on_bed(model)
         logger.info("File read took %s seconds", read_time.secs)
 
         logger.info("Slicing...")
@@ -251,46 +276,8 @@ def run(args):
 
         logger.info("Starting infill...")
         with Timer() as infill_time:
-            for layer_num in range(len(layers)):
-                z = layers[layer_num].z
-                if model.perimeters_only:
-                    layers[layer_num].infill = []
-                    continue
-                angle = (
-                    model.infill_angle if layer_num % 2 else -model.infill_angle
-                )
-                perimeters = layers[layer_num].perimeters
-                if not perimeters or not perimeters[-1]:
-                    layers[layer_num].infill = []
-                    continue
-                if layer_num < 4 or layer_num > len(layers) - 4:
-                    layers[layer_num].infill = simple_linear_infill(
-                        perimeters[-1],
-                        z,
-                        spacing=model.offset(),
-                        min_extrude=1.0,
-                        angle=angle,
-                        name="normal",
-                    )
-                else:
-                    infill = simple_linear_infill(
-                        layers[layer_num].normalInfill,
-                        z,
-                        spacing=2.0,
-                        min_extrude=1.0,
-                        angle=angle,
-                        name="normal",
-                    )
-                    layers[layer_num].infill = infill
-                    roof_infill = simple_linear_infill(
-                        layers[layer_num].roofs,
-                        z,
-                        spacing=model.offset(),
-                        min_extrude=0.5,
-                        angle=angle,
-                        name="roof",
-                    )
-                    layers[layer_num].infill.extend(roof_infill)
+            build_infill(layers, model)
+            build_skirt(layers, model)
         logger.info("Infill time %s", infill_time.secs)
 
         with Timer() as model_time:

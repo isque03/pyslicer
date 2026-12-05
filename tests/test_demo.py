@@ -1,6 +1,5 @@
 """Tests for the Benchy demo helper (no network in the default path)."""
 
-from pathlib import Path
 
 from pyslicer.demo import BENCHY_URL, build_arg_parser, default_samples_dir, open_in_browser
 

@@ -1,6 +1,5 @@
 """Layered YAML config loading and apply-to-model."""
 
-from pathlib import Path
 
 import pytest
 

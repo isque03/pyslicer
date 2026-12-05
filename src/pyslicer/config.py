@@ -22,6 +22,7 @@ _SPEED_MM_S_TO_ATTR = {
     "infill_speed": "infill_speed",
     "max_corner_speed": "max_corner_speed",
     "slow_down_min_speed": "slow_down_min_speed",
+    "first_layer_speed": "first_layer_speed",
 }
 
 # Model-native mm/min speed keys that share an attribute with an mm/s alias.
@@ -92,6 +93,21 @@ _MODEL_SETTING_KEYS = frozenset(
         "wipe_distance",
         "wipe_on_loops",
         "seam_gap",
+        "bed_x",
+        "bed_y",
+        "max_z",
+        "bed_margin",
+        "origin_center",
+        "place_on_bed",
+        "bed_temperature",
+        "fan_speed",
+        "start_gcode",
+        "end_gcode",
+        "top_solid_layers",
+        "bottom_solid_layers",
+        "skirt_loops",
+        "skirt_distance",
+        "brim_width",
     }
 )
 
@@ -150,8 +166,8 @@ def _is_finite(value):
 def validate_model_settings(model):
     """Validate the final effective settings, mapped back to the schema's units."""
     settings = {key: getattr(model, key) for key in _MODEL_SETTING_KEYS}
-    if settings["pressure_advance"] is None:
-        del settings["pressure_advance"]
+    # None means "unset" for optional settings (e.g. no bed, no start G-code).
+    settings = {k: v for k, v in settings.items() if v is not None}
     # Outer and inner speeds already have separate native-unit schema keys.
     for key in _SPEED_MM_S_TO_ATTR.keys() & _MODEL_SETTING_KEYS:
         value = settings[key]
@@ -196,6 +212,9 @@ def canonicalize_config(
             canonical[_KEY_ALIASES[key]] = value
         else:
             canonical[key] = value
+    for key in ("start_gcode", "end_gcode"):
+        if isinstance(canonical.get(key), list):
+            canonical[key] = "\n".join(canonical[key])
     return canonical
 
 

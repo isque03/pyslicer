@@ -76,3 +76,27 @@ def clean_polygons(paths, distance=1.415):
         return []
     cleaned = pyclipper.CleanPolygons(_to_paths(paths), distance)
     return _from_paths(cleaned)
+
+
+def intersect_polygons(subject_paths, clip_paths):
+    """Intersection of two ring sets (even-odd fill). Empty if either is empty."""
+    if not subject_paths or not clip_paths:
+        return []
+    pc = pyclipper.Pyclipper()
+    pc.AddPaths(_to_paths(subject_paths), pyclipper.PT_SUBJECT, True)
+    pc.AddPaths(_to_paths(clip_paths), pyclipper.PT_CLIP, True)
+    result = pc.Execute(
+        pyclipper.CT_INTERSECTION, pyclipper.PFT_EVENODD, pyclipper.PFT_EVENODD
+    )
+    return _from_paths(result)
+
+
+def outer_rings(paths):
+    """Union the rings and keep only outer boundaries (drop holes)."""
+    union = union_polygons(paths)
+    return [p for p in union if pyclipper.Orientation(pyclipper.scale_to_clipper(p, SCALE))]
+
+
+def ring_area(path):
+    """Unsigned area of one mm ring."""
+    return abs(pyclipper.Area(pyclipper.scale_to_clipper(path, SCALE))) / (SCALE * SCALE)

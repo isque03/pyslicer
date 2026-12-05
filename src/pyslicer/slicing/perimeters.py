@@ -22,13 +22,13 @@ def simplify_contour(contour, tolerance=0.001, slicer=False):
     while True:
         i = 0
         while i < len(contour.segments) - 1:
-            l = Line.withVerticies(
+            chord = Line.withVerticies(
                 contour.segments[i].verticies[0],
                 contour.segments[i + 1].verticies[1],
             )
-            distance = l.distance(contour.segments[i].verticies[1])
+            distance = chord.distance(contour.segments[i].verticies[1])
             if distance != -1 and distance <= tolerance:
-                new_contour.segments.append(l)
+                new_contour.segments.append(chord)
                 i += 2
             else:
                 new_contour.segments.append(contour.segments[i])

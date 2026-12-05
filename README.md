@@ -82,6 +82,68 @@ Speeds that match CLI names (`outer_speed`, `inner_speed`, `infill_speed`,
 Other Model print settings use Model attribute names and native units (for example
 `print_temperature` in °C).
 
+### Bed, solid layers, skirt and machine settings
+
+Without a printer profile pyslicer still drops the model to Z=0, prints layer 1 at
+Z = layer height (each layer is sliced at its middle and printed at its top) and adds a
+one-loop skirt. These keys (YAML / profile) control the rest:
+
+| Key | Role |
+|-----|------|
+| `bed_x` / `bed_y` / `max_z` | Bed size and height in mm. With a bed set, the model is centred and rejected if it (or the skirt/brim) does not fit |
+| `bed_margin` | Keep-out from every bed edge for part, skirt and brim |
+| `origin_center` | `true` when printer `0,0` is the bed centre (default front-left) |
+| `place_on_bed` | `false` slices where the STL puts it (bounds are still checked) |
+| `top_solid_layers` / `bottom_solid_layers` | Solid layers under/over every exposed surface (default 4 / 4); computed from the layer geometry |
+| `infill_density` | Sparse infill, 0–1 (line pitch = line width / density); solid skins are always 100 % |
+| `skirt_loops` / `skirt_distance` / `brim_width` | Default 1 loop, 3 mm gap, no brim |
+| `bed_temperature` | Emits `M140`/`M190` before the nozzle heats |
+| `fan_speed` | PWM 0–255; off for layers 1–2, on from layer 3 |
+| `first_layer_speed` | mm/s cap for every feature on layer 1 |
+| `start_gcode` / `end_gcode` | String or list of lines replacing the built-in header/footer. Placeholders: `{print_temperature}`, `{bed_temperature}`; end only: `{print_height}`, `{park_z}`, `{bed_x}`, `{bed_y}` |
+
+`number_perimeters` counts shells beyond the first, so `2` prints three walls.
+
+Safety check for any generated file:
+
+```python
+from pyslicer.gcode.validate import validate_gcode
+problems = validate_gcode(open("out.gcode").read(), bed_x=220, bed_y=220, max_z=250, layer_height=0.2)
+```
+
+### Printer profiles
+
+```bash
+pyslicer --list-printers
+pyslicer model.stl out.gcode --printer ender3
+```
+
+Profiles: `ender3`, `ender5`, `bambu_p1s`, `bambu_p1p`, `bambu_x1c`. Order of precedence:
+profile, then `--config` files, then CLI flags. **Every profile is UNTESTED ON HARDWARE**;
+each value's source is noted in the YAML under `src/pyslicer/profiles/`.
+
+## Printing at a university MakerSpace
+
+> Status: nothing here has been run on a MakerSpace printer. Treat it as a checklist, not a
+> guarantee.
+
+- **Normal flow:** MakerSpace users slice STL files in Orca Slicer and send the result from
+  there. pyslicer is an alternative slicer, not a replacement for that workflow.
+- **Printers:** Creality Ender 3 and Ender 5, Bambu Lab P1 and X1 series (exact models
+  unconfirmed; all 256 × 256 × 256 mm). Heated beds, 1.75 mm filament, PLA.
+- **Ender 3 / Ender 5:** plain `.gcode` copied to the SD card (or sent over USB) is what these
+  printers expect. Use `--printer ender3` or `ender5`.
+- **Bambu P1 / X1:** plain `.gcode` can be started from the SD card. Because it is not a Bambu
+  project, the printer's own start routine (auto bed levelling, flow calibration, AMS filament
+  mapping) is *not* run, only the Marlin-style start code in the profile. This is inferred from
+  how Bambu embeds those steps in the slicer-generated start G-code; it was not verified on a
+  printer. Network sending (Bambu Studio/Handy/LAN) wants a `.gcode.3mf` project; wrapping
+  pyslicer output in one is **not implemented**.
+- **No supports:** orient models so they print without overhangs (see
+  [docs/minimal-support-policy.md](docs/minimal-support-policy.md) if present in your checkout).
+- **Before a first real print:** have the Fab Tech review the start/end G-code, watch the whole
+  first layer, and keep a hand on the stop button.
+
 ### Print quality settings
 
 Defaults bias **outer walls slower than inner** (50 vs 80 mm/s) for surface finish.
