@@ -62,6 +62,24 @@ class Model:
         self.wipe_distance = 0.0
         self.wipe_on_loops = False
         self.seam_gap = 0.0
+        # Bed / machine (None = unknown, skip the check or command)
+        self.bed_x = None
+        self.bed_y = None
+        self.max_z = None
+        self.bed_margin = 0.0  # keep-out from bed edges for part, skirt and brim
+        self.origin_center = False
+        self.place_on_bed = True  # drop to Z=0; centre XY when bed size is known
+        self.bed_temperature = None
+        self.fan_speed = None  # PWM 0-255; off for layers 1-2, on from layer 3
+        self.start_gcode = None
+        self.end_gcode = None
+        self.first_layer_speed = None  # mm/min cap for layer 1 (YAML is mm/s)
+        # Solid skins, skirt, brim
+        self.top_solid_layers = 4
+        self.bottom_solid_layers = 4
+        self.skirt_loops = 1
+        self.skirt_distance = 3.0
+        self.brim_width = 0.0
         self.contours = []
         self.vertices = []
         self.edges = {}

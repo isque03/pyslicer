@@ -12,6 +12,7 @@ class Layer:
         self.roofs = []
         self.overhang = []
         self.normalInfill = []
+        self.skirt = []  # first layer only: skirt/brim loops, outermost first
 
     def to_svg(self):  # pragma: no cover — debug dump only
         with open(f"layer-{self.z}.svg", "w", encoding="utf-8") as f:

@@ -37,7 +37,17 @@ def layer_range(start, end, step):
     yield end
 
 
-def process_layer(zcur, model, mintolerance=0.001):
+def layer_plan(zmin, zmax, height):
+    """[(print_z, slice_z)]: layer i is printed at its top and sliced at mid-layer."""
+    count = max(1, math.ceil((zmax - zmin) / height - 1e-6))
+    return [
+        (zmin + (i + 1) * height, zmin + (i + 0.5) * height) for i in range(count)
+    ]
+
+
+def process_layer(zcur, model, mintolerance=0.001, print_z=None):
+    """Slice at ``zcur``; label (and print) the layer at ``print_z`` (default zcur)."""
+    print_z = zcur if print_z is None else print_z
     segments_at_z = segments_at_plane(model, zcur)
     logger.debug("processLayer: found %d segments at %f ", len(segments_at_z), zcur)
 
@@ -70,25 +80,31 @@ def process_layer(zcur, model, mintolerance=0.001):
         contours_from_stl,
         tolerance=model.nozzle_diameter / model.simplification_factor,
     )
-    perimeters = make_perimeters(pre_contours, model, zcur)
+    perimeters = make_perimeters(pre_contours, model, print_z)
 
     layer = Layer()
     layer.contours = []
     layer.perimeters = perimeters
     layer.infill = []
-    layer.z = zcur
+    layer.z = print_z
     return layer
 
 
-def process_layer_print_exceptions(zcur, model, mintolerance=0.001):
-    return process_layer(zcur, model, mintolerance)
+def process_layer_print_exceptions(plan, model, mintolerance=0.001):
+    print_z, slice_z = plan
+    return process_layer(slice_z, model, mintolerance, print_z=print_z)
 
 
 def slice_model(model):
     validate_model_settings(model)
     if len(model.facets) > MAX_FACETS:
         raise InputError(f"STL exceeds the {MAX_FACETS:,}-facet limit")
-    levels = list(layer_range(model.zmin, model.zmax, model.layerHeight))
+    if model.zmin < -1e-6:
+        raise ValueError(f"Model extends below the bed (zmin={model.zmin:.3f}).")
+    # layer_range enforces the input limits; layer_plan gives the actual layers.
+    for _ in layer_range(model.zmin, model.zmax, model.layerHeight):
+        pass
+    levels = layer_plan(model.zmin, model.zmax, model.layerHeight)
     if len(model.facets) * len(levels) > MAX_FACET_LAYERS:
         raise InputError(f"Slicing exceeds the {MAX_FACET_LAYERS:,} facet-layer work limit")
 
