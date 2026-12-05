@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyslicer"
-version = "0.2.1"
+version = "0.3.0"
 description = "A RepRap STL slicer and GCode generator"
 readme = "README.md"
 license = "MIT"
@@ -61,7 +61,7 @@ omit = [
 ]
 
 [tool.coverage.report]
-fail_under = 85
+fail_under = 95
 show_missing = true
 skip_empty = true
 exclude_lines = [

@@ -25,8 +25,9 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install '.[dev]'
-      # fail_under in pyproject.toml is the coverage minimum
-      - run: python -m pytest --cov=pyslicer
+      # Coverage minimum: 95% (fail_under in pyproject.toml). Python 3.10 cannot run the
+      # Pillow 13 GIF renderer (needs 3.11+), so its gate is lower.
+      - run: python -m pytest --cov=pyslicer --cov-fail-under=${{ matrix.python == '3.10' && 92 || 95 }}
 
   quality:
     name: Static analysis and complexity
