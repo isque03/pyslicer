@@ -175,6 +175,11 @@ def build_arg_parser():
         help="Min turn angle (deg) before accel/jerk caps apply.",
     )
     parser.add_argument(
+        "--report",
+        metavar="PATH",
+        help="Also write a JSON report of print-readiness warnings (code, cause, fix) to this path.",
+    )
+    parser.add_argument(
         "--html-preview",
         metavar="PATH",
         help="Also write an HTML toolpath preview to this path.",
@@ -241,6 +246,8 @@ def _check_output_paths(args):
     outputs = [args.output]
     if args.html_preview:
         outputs.append(args.html_preview)
+    if args.report:
+        outputs.append(args.report)
     require_distinct_paths(args.stl, *outputs)
     config_arg = getattr(args, "config", None)
     if config_arg:
@@ -251,6 +258,17 @@ def _check_output_paths(args):
 def run(args):
     _check_output_paths(args)
     model = configure_model(args)
+    try:
+        _slice_and_write(args, model)
+    except ValueError as exc:
+        if args.report:
+            from pyslicer.report import failure_report, write_report
+
+            write_report(args.report, failure_report(model, exc))
+        raise
+
+
+def _slice_and_write(args, model):
     logger = logging.getLogger()
     ch = logging.StreamHandler(sys.stdout)
     logger.addHandler(ch)
@@ -289,6 +307,11 @@ def run(args):
                     model.contours.append(contour)
                 model.infillAtLayer[zcur] = result.infill
         logger.warning("Model setup took %s seconds", model_time.secs)
+
+        if args.report:
+            from pyslicer.report import build_report, write_report
+
+            write_report(args.report, build_report(model, layers))
 
         with Timer() as gcode_time:
             model.writeGCode(args.output)

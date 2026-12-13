@@ -183,6 +183,17 @@ outer_speed: 50
 inner_speed: 80
 ```
 
+## Print-readiness report
+
+`--report report.json` writes a machine-readable report next to the G-code, for people and AI agents:
+
+```json
+{"version": 1, "ok": false, "summary": {"layers": 100, "facets": 12, "heightMm": 20},
+ "warnings": [{"code": "OVERHANG_NEEDS_SUPPORT", "severity": "warning", "cause": "...", "fix": "...", "count": 12, "where": "first at z=10.20 mm"}]}
+```
+
+Codes: `MESH_NOT_WATERTIGHT`, `MESH_NON_MANIFOLD`, `LAYERS_WITHOUT_WALLS`, `OVERHANG_NEEDS_SUPPORT`, `SMALL_BED_CONTACT`. When slicing stops, the report is still written, with `ok: false` and an `error` (`OPEN_CONTOURS`, `MODEL_BELOW_BED`, `MODEL_DOES_NOT_FIT` or `SLICE_REJECTED`) carrying `cause` and `fix`. In Python use `pyslicer.report.build_report(model, layers)`.
+
 ## Preview G-code in a browser
 
 After you have a `.gcode` file:
