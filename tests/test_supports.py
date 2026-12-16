@@ -258,3 +258,48 @@ def test_slice_file_does_not_leak_log_handlers(tmp_path):
     slice_file(stl, tmp_path / "a.gcode", layer_height=LH, num_perimeters=1)
     slice_file(stl, tmp_path / "b.gcode", layer_height=LH, num_perimeters=1)
     assert root.handlers == before and root.level == level
+
+
+def segment_xs(layer):
+    return {round(seg.verticies[0].x, 2) for seg in layer.support_interface}
+
+
+def test_every_interface_layer_has_spread_lines_clear_of_the_stem(tmp_path):
+    _, layers = sliced(tmp_path, [(8, 8, 0, 12, 12, 10), (0, 0, 10, 20, 20, 14)])
+    stem = [[(8, 8), (12, 8), (12, 12), (8, 12)]]
+    faces = [layer for layer in layers if layer.support_interface]
+    assert len(faces) == 2
+    for layer in faces:
+        starts = {(round(s.verticies[0].x, 1), round(s.verticies[0].y, 1))
+                  for s in layer.support_interface}
+        assert len(starts) > 20  # lines spread over the flange, not stacked on one line
+        assert all(not clipper_ops.intersect_polygons(
+            [[(s.verticies[0].x, s.verticies[0].y), (s.verticies[1].x, s.verticies[1].y + 1e-3),
+              (s.verticies[1].x + 1e-3, s.verticies[1].y)]], stem)
+            for s in layer.support_interface)
+
+
+def test_shallow_slope_beyond_the_angle_still_gets_support(tmp_path):
+    # 50 thin boxes, each 0.55 mm wider than the last: a face leaning ~70 degrees from vertical
+    steps = [(0, 0, k * LH, 10 + 0.55 * k, 10, (k + 1) * LH) for k in range(50)]
+    _, layers = sliced(tmp_path, steps)
+    assert len(supported(layers)) > 25
+    assert sum(len(layer.support) for layer in layers) > 100
+
+
+def test_long_cantilever_over_a_slotted_wall_is_not_a_bridge(tmp_path):
+    wall = [(0, 0, 0, 14.5, 4, 10), (15.5, 0, 0, 30, 4, 10)]
+    _, layers = sliced(tmp_path, wall + [(0, 0, 10, 30, 44, 12)])
+    assert len(supported(layers)) > 30
+
+
+def test_report_keeps_overhang_warning_when_supports_generate_nothing(tmp_path):
+    model, layers = sliced(tmp_path, T_SHAPE, "--support-angle", "89")
+    assert not supported(layers)
+    codes = {w["code"] for w in build_report(model, layers)["warnings"]}
+    assert "OVERHANG_NEEDS_SUPPORT" in codes
+
+
+def test_fractional_z_gap_rounds_up_to_a_whole_layer(tmp_path):
+    _, layers = sliced(tmp_path, T_SHAPE, "--support-z-gap", "0.1")
+    assert supported(layers)[-1] == first_above(layers, 10.0) - 2

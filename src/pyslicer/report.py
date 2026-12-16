@@ -98,7 +98,10 @@ def check_layers(layers, layer_height, supported=False):
 
 
 def build_report(model, layers):
-    warnings = check_mesh(model) + check_layers(layers, model.layerHeight, bool(getattr(model, "support_enable", False)))
+    supported = bool(getattr(model, "support_enable", False)) and any(
+        layer.support or layer.support_interface for layer in layers
+    )
+    warnings = check_mesh(model) + check_layers(layers, model.layerHeight, supported)
     return {
         "version": REPORT_VERSION,
         "ok": not any(w.severity == "warning" for w in warnings),

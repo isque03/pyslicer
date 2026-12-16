@@ -8,7 +8,6 @@ family); the code is original.
 """
 
 import math
-from itertools import combinations
 
 from pyslicer import clipper_ops
 from pyslicer.geometry.contour import Contour
@@ -42,9 +41,10 @@ def _is_bridge(ring, below, width, max_len):
     if _area(anchored) >= BRIDGE_ANCHOR_FRACTION * _area(band):
         return not clipper_ops.offset_polygons([ring], -max_len / 2.0)  # narrow cover
     pieces = [r for r in clipper_ops.outer_rings(anchored) if _area([r]) >= width * width]
-    return any(
-        clipper_ops.intersect_polygons(clipper_ops.offset_polygons([a], max_len), [b])
-        for a, b in combinations(pieces, 2)
+    # Two anchors, and every point of the patch within half the span of one: a real
+    # bridge, not a long cantilever that merely has a slot in its root.
+    return len(pieces) >= 2 and not clipper_ops.difference_polygons(
+        [ring], clipper_ops.offset_polygons(pieces, max_len / 2.0)
     )
 
 
@@ -71,7 +71,13 @@ def find_overhangs(outline, below, reach, width, bridge_len):
             kept.append(ring)
     if not kept:
         return []
-    return clipper_ops.intersect_polygons(outline, clipper_ops.merge_polygons(kept))
+    # Support the whole step under the sloped surface, not just the part beyond
+    # ``reach``: shallow slopes would otherwise leave disjoint strips too thin to print.
+    step = clipper_ops.difference_polygons(outline, below) if below else outline
+    hit = clipper_ops.merge_polygons(kept)
+    chosen = [r for r in clipper_ops.outer_rings(step)
+              if clipper_ops.intersect_polygons([r], hit)]
+    return clipper_ops.intersect_polygons(step, clipper_ops.merge_polygons(chosen))
 
 
 def _blockers(outlines, i, gap_layers, xy_gap, shadow):
@@ -97,7 +103,7 @@ def _shadows(outlines, xy_gap):
 def project_columns(over, outlines, model, width):
     """Return (columns, interface_sources) per layer, projected top-down."""
     count = len(outlines)
-    gap = max(0, round(float(model.support_z_gap) / model.layerHeight))
+    gap = max(0, math.ceil(float(model.support_z_gap) / model.layerHeight - 1e-9))
     xy_gap = float(model.support_xy_gap)
     shadow = _shadows(outlines, xy_gap) if model.support_build_plate_only else None
     cols = [[] for _ in range(count)]
@@ -125,6 +131,10 @@ def _fill(rings, z, spacing, angle, grid):
     if not rings:
         return []
     contours = [Contour.from_path(r, z) for r in rings]
+    # simple_linear_infill steps scan rows along Y and rotates each about its own
+    # midpoint, so the true line pitch is spacing*|cos(angle)| and angles near 90 collapse
+    # onto one line. Stay near +-45 degrees and compensate.
+    spacing /= abs(math.cos(math.radians(angle)))
     lines = simple_linear_infill(contours, z, spacing=spacing, min_extrude=1.0,
                                  angle=angle, name="support")
     if grid:
@@ -159,5 +169,5 @@ def build_supports(layers, model):
         base = clipper_ops.difference_polygons(cols[i], ifaces[i])
         layer.support = _fill(base, layer.z, base_spacing, angle, grid)
         layer.support_interface = _fill(
-            ifaces[i], layer.z, iface_spacing, 0.0 if i % 2 else 90.0, False
+            ifaces[i], layer.z, iface_spacing, -45.0 if i % 2 else 45.0, False
         )
