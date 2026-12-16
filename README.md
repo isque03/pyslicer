@@ -2,7 +2,7 @@
 
 pyslicer turns a 3D model file (STL) into printer instructions (G-code) for a filament 3D printer.
 
-It reads the model, cuts it into layers, and generates walls, infill, and a browser preview of the print paths. PySlicer is early-stage software. Before running its G-code, confirm that the model placement and fixed startup and shutdown commands suit your printer. Automatic support generation is unavailable.
+It reads the model, cuts it into layers, and generates walls, infill, and a browser preview of the print paths. PySlicer is early-stage software. Before running its G-code, confirm that the model placement and fixed startup and shutdown commands suit your printer. Automatic supports are available but off by default (see [Supports](#supports)).
 
 ![Simulated #3DBenchy print at 2×](https://raw.githubusercontent.com/isque03/pyslicer/master/docs/benchy_demo.gif)
 
@@ -139,10 +139,53 @@ each value's source is noted in the YAML under `src/pyslicer/profiles/`.
   how Bambu embeds those steps in the slicer-generated start G-code; it was not verified on a
   printer. Network sending (Bambu Studio/Handy/LAN) wants a `.gcode.3mf` project; wrapping
   pyslicer output in one is **not implemented**.
-- **No supports:** orient models so they print without overhangs (see
-  [docs/minimal-support-policy.md](docs/minimal-support-policy.md) if present in your checkout).
+- **Supports:** off by default; orient models to avoid overhangs first, then add `--supports`
+  only where needed (see [Supports](#supports) and
+  [docs/minimal-support-policy.md](docs/minimal-support-policy.md)).
 - **Before a first real print:** have the Fab Tech review the start/end G-code, watch the whole
   first layer, and keep a hand on the stop button.
+
+### Supports
+
+Supports are **off by default**. Prefer orienting the part so it needs none; enable overhang
+slowdown first (below). Turn them on with `--supports` (or `support_enable: true`):
+
+```bash
+pyslicer model.stl out.gcode --supports --support-angle 50 --support-pattern grid
+```
+
+How it works: per layer, the part outline minus the layer below (grown by
+`layer_height × tan(angle)`) is the overhang. Loops with nothing under them (islands) are always
+supported; patches under 1 mm² and short spans anchored on two sides (bridges, up to
+`support_bridge_length`) are not. Overhangs are projected straight down as columns, kept
+`support_xy_gap` from the model and `support_z_gap` under the overhang, and printed as sparse
+lines/grid with dense interface layers directly under the overhang. G-code marks them
+`;; Support` and `;; Support interface`. The skirt/brim wraps any support that sticks out past
+the part.
+
+| Key (CLI flag) | Role |
+|-----|------|
+| `support_enable` (`--supports`) | Master switch (default `false`) |
+| `support_angle` (`--support-angle`) | Degrees **from vertical**; support steeper than this (default 60; lower = more support) |
+| `support_pattern` (`--support-pattern`) | `lines` (default, easiest to remove) or `grid` |
+| `support_density` (`--support-density`) | Sparse fill fraction, 0–1 (default 0.15) |
+| `support_interface_layers` (`--support-interface-layers`) | Dense layers under each overhang (default 2) |
+| `support_z_gap` (`--support-z-gap`) | mm between support and overhang, rounded to layers (default 0.2) |
+| `support_xy_gap` (`--support-xy-gap`) | mm clearance from the model (default 0.4) |
+| `support_build_plate_only` (`--support-build-plate-only`) | Never rest on the model; overhangs above model surfaces stay unsupported |
+| `support_bridge_length` (`--support-bridge-length`) | Longest two-sided span printed as a bridge (default 15 mm, `0` = never) |
+
+From Python:
+
+```python
+import pyslicer
+pyslicer.slice_file("model.stl", "out.gcode", supports=True, layer_height=0.2,
+                    support_angle=50, support_pattern="grid")
+```
+
+Limits of this first version: on small faces the effective angle threshold is a few degrees above `support_angle` (patches under 1 mm² are ignored); columnar supports only (no tree/organic), bridges are not given
+special speed/flow/fan yet, there is no raft, and support time is not counted in the cooling
+slowdown. Always review the preview before printing.
 
 ### Print quality settings
 

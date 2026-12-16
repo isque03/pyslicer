@@ -12,6 +12,9 @@ class Layer:
         self.roofs = []
         self.overhang = []
         self.normalInfill = []
+        self.support = []  # base support lines (Line segments)
+        self.support_interface = []  # dense lines under overhangs
+        self.support_region = []  # support footprint rings (mm)
         self.skirt = []  # first layer only: skirt/brim loops, outermost first
 
     def to_svg(self):  # pragma: no cover — debug dump only

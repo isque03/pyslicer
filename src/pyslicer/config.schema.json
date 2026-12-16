@@ -371,6 +371,52 @@
       "type": "number",
       "minimum": 0,
       "description": "Brim width in mm around the first layer (0 = off)."
+    },
+    "support_enable": {
+      "type": "boolean",
+      "description": "Generate automatic supports under overhangs and islands (default off)."
+    },
+    "support_angle": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 90,
+      "description": "Support overhangs steeper than this many degrees from vertical (default 60; lower = more support)."
+    },
+    "support_pattern": {
+      "type": "string",
+      "enum": ["lines", "grid"],
+      "description": "Support infill pattern."
+    },
+    "support_density": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 1,
+      "description": "Support infill density fraction (default 0.15)."
+    },
+    "support_interface_layers": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10,
+      "description": "Dense interface layers directly under each overhang."
+    },
+    "support_z_gap": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Vertical gap in mm between support top and the overhang (rounded to layers)."
+    },
+    "support_xy_gap": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Horizontal clearance in mm between support and the model."
+    },
+    "support_build_plate_only": {
+      "type": "boolean",
+      "description": "Only support from the bed; overhangs above other model surfaces get none."
+    },
+    "support_bridge_length": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Spans anchored on both sides up to this many mm print as bridges, not supported (0 = never)."
     }
   }
 }

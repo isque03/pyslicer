@@ -20,6 +20,7 @@ from pyslicer.printers import list_printers, load_printer_profile
 from pyslicer.mesh import Model, read_file
 from pyslicer.mesh.placement import place_on_bed
 from pyslicer.slicing import slice_model
+from pyslicer.slicing.support import build_supports
 from pyslicer.slicing.skirt import build_skirt
 from pyslicer.slicing.solid import build_infill
 from pyslicer.timer import Timer
@@ -49,6 +50,15 @@ _CLI_SETTING_DESTS = frozenset(
         "max_accel",
         "max_jerk",
         "min_corner_angle",
+        "support_enable",
+        "support_angle",
+        "support_pattern",
+        "support_density",
+        "support_interface_layers",
+        "support_z_gap",
+        "support_xy_gap",
+        "support_build_plate_only",
+        "support_bridge_length",
     }
 )
 
@@ -58,6 +68,35 @@ class _ListPrinters(argparse.Action):
         for name in list_printers():
             print(name)
         parser.exit()
+
+
+def _add_support_arguments(parser):
+    group = parser.add_argument_group("supports")
+    group.add_argument(
+        "--supports", dest="support_enable", action=argparse.BooleanOptionalAction,
+        default=argparse.SUPPRESS, help="Generate supports under overhangs and islands.",
+    )
+    group.add_argument(
+        "--support-build-plate-only", dest="support_build_plate_only",
+        action=argparse.BooleanOptionalAction, default=argparse.SUPPRESS,
+        help="Only support from the bed, never from the model.",
+    )
+    group.add_argument(
+        "--support-pattern", dest="support_pattern", choices=["lines", "grid"],
+        default=argparse.SUPPRESS, help="Support infill pattern.",
+    )
+    for flag, kind, text in (
+        ("angle", float, "Support overhangs steeper than this (deg from vertical)."),
+        ("density", float, "Support infill density, 0-1."),
+        ("interface-layers", int, "Dense interface layers under overhangs."),
+        ("z-gap", float, "Gap between support and overhang (mm)."),
+        ("xy-gap", float, "Clearance between support and model (mm)."),
+        ("bridge-length", float, "Longest span printed as a bridge, not supported (mm)."),
+    ):
+        group.add_argument(
+            f"--support-{flag}", dest="support_" + flag.replace("-", "_"),
+            type=kind, default=argparse.SUPPRESS, help=text,
+        )
 
 
 def build_arg_parser():
@@ -174,6 +213,7 @@ def build_arg_parser():
         default=argparse.SUPPRESS,
         help="Min turn angle (deg) before accel/jerk caps apply.",
     )
+    _add_support_arguments(parser)
     parser.add_argument(
         "--report",
         metavar="PATH",
@@ -271,9 +311,17 @@ def run(args):
 def _slice_and_write(args, model):
     logger = logging.getLogger()
     ch = logging.StreamHandler(sys.stdout)
+    level = logger.level
     logger.addHandler(ch)
     logger.setLevel(logging.DEBUG if args.verbose else logging.INFO)
+    try:
+        _slice_and_write_logged(args, model, logger)
+    finally:  # library callers (slice_file) must not accumulate handlers
+        logger.removeHandler(ch)
+        logger.setLevel(level)
 
+
+def _slice_and_write_logged(args, model, logger):
     sys.setrecursionlimit(6000)
     logger.info("Reading...")
     with Timer() as total_time:
@@ -295,6 +343,7 @@ def _slice_and_write(args, model):
         logger.info("Starting infill...")
         with Timer() as infill_time:
             build_infill(layers, model)
+            build_supports(layers, model)
             build_skirt(layers, model)
         logger.info("Infill time %s", infill_time.secs)
 

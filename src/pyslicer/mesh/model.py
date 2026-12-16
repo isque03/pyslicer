@@ -80,6 +80,16 @@ class Model:
         self.skirt_loops = 1
         self.skirt_distance = 3.0
         self.brim_width = 0.0
+        # Supports (off by default; angle is degrees from vertical)
+        self.support_enable = False
+        self.support_angle = 60.0
+        self.support_pattern = "lines"
+        self.support_density = 0.15
+        self.support_interface_layers = 2
+        self.support_z_gap = 0.2
+        self.support_xy_gap = 0.4
+        self.support_build_plate_only = False
+        self.support_bridge_length = 15.0
         self.contours = []
         self.vertices = []
         self.edges = {}

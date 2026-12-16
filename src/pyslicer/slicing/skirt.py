@@ -32,6 +32,8 @@ def build_skirt(layers, model):
             [c.to_path() for c in first.perimeters[0] if c.segments], width / 2.0
         )
     )
+    if first.support_region:  # wrap supports that stick out past the part
+        outline = clipper_ops.outer_rings(outline + first.support_region)
     brim_n = int(-(-brim_w // width)) if brim_w > 0 else 0
     skirt_start = brim_n * width + (float(model.skirt_distance) if loops > 0 else 0.0)
     # centreline offsets from the outline: skirt loops outermost first, then brim
