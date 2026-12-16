@@ -38,6 +38,22 @@ def union_polygons(paths):
     return _from_paths(result)
 
 
+def merge_polygons(paths):
+    """True union of region sets (non-zero fill): overlapping or nested rings merge.
+
+    ``union_polygons`` is even-odd, so nested rings cancel; use this to combine
+    separately computed regions whose outer rings and holes are already oriented.
+    """
+    if not paths:
+        return []
+    pc = pyclipper.Pyclipper()
+    pc.AddPaths(_to_paths(paths), pyclipper.PT_SUBJECT, True)
+    result = pc.Execute(
+        pyclipper.CT_UNION, pyclipper.PFT_NONZERO, pyclipper.PFT_NONZERO
+    )
+    return _from_paths(result)
+
+
 def difference_polygons(subject_paths, clip_paths):
     if not subject_paths:
         return []

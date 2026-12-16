@@ -63,7 +63,7 @@ def _where(zs):
     return f"first at z={zs[0]:.2f} mm" if zs else ""
 
 
-def check_layers(layers, layer_height):
+def check_layers(layers, layer_height, supported=False):
     outlines = [_outline(layer) for layer in layers]
     out = []
     gaps = [layers[i].z for i in range(1, len(layers) - 1)
@@ -80,7 +80,7 @@ def check_layers(layers, layer_height):
             reach = clipper_ops.offset_polygons(outlines[i - 1], layer_height)
             if _area(clipper_ops.difference_polygons(outlines[i], reach)) > OVERHANG_MIN_AREA_MM2:
                 overhangs.append(layers[i].z)
-    if overhangs:
+    if overhangs and not supported:
         out.append(SliceWarning(
             "OVERHANG_NEEDS_SUPPORT", "warning",
             "Parts of the model overhang by more than 45 degrees. The slicer adds no supports, so these areas sag or fail.",
@@ -98,7 +98,7 @@ def check_layers(layers, layer_height):
 
 
 def build_report(model, layers):
-    warnings = check_mesh(model) + check_layers(layers, model.layerHeight)
+    warnings = check_mesh(model) + check_layers(layers, model.layerHeight, bool(getattr(model, "support_enable", False)))
     return {
         "version": REPORT_VERSION,
         "ok": not any(w.severity == "warning" for w in warnings),

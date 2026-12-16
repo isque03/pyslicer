@@ -1,6 +1,7 @@
 """GCode emission for a sliced model."""
 
 import logging
+import math
 
 from pyslicer.gcode.cooling import estimate_layer_feature_times, layer_speed_scales
 from pyslicer.gcode.motion import plan_contour_feeds
@@ -243,15 +244,15 @@ class _LayerWriter:
                 self.pirsquared, outer_scale,
             )
         self._write_perimeters(layer, outer_scale, inner_scale, prev_paths)
-        if self.last_z is None:
-            return
-        try:
-            infill = model.infillAtLayer[self.last_z]
-        except KeyError as exc:
-            raise KeyError(
-                f"GCODE output: no infillAtLayer entry for z={self.last_z}"
-            ) from exc
-        self._write_infill(infill, float(model.infill_speed) * infill_scale)
+        if self.last_z is not None:
+            try:
+                infill = model.infillAtLayer[self.last_z]
+            except KeyError as exc:
+                raise KeyError(
+                    f"GCODE output: no infillAtLayer entry for z={self.last_z}"
+                ) from exc
+            self._write_infill(infill, float(model.infill_speed) * infill_scale)
+        self._write_support(layer, float(model.infill_speed) * infill_scale)
 
     # -- perimeters --------------------------------------------------------
     def _write_perimeters(self, layer, outer_scale, inner_scale, prev_paths):
@@ -353,9 +354,11 @@ class _LayerWriter:
             self.last_xy = (x, y)
         return last_feed
 
-    def _infill_travel(self, prev_segment, segment, cruise):
+    def _infill_travel(self, prev_segment, segment, cruise, origin=None):
         model, f = self.model, self.f
         distance = 0.0
+        if prev_segment is None and origin is not None:
+            distance = math.dist(origin, (segment.verticies[0].x, segment.verticies[0].y))
         if prev_segment:
             distance = Line.withVerticies(
                 prev_segment.verticies[1], segment.verticies[0]
@@ -374,8 +377,17 @@ class _LayerWriter:
             self.e = extrude(model, self.e, f)
         f.write(f"G1 F{cruise:.6f}\n")
 
-    def _write_infill(self, infill, cruise):
-        self.f.write(";; Infill\n")
+    def _write_support(self, layer, cruise):
+        for label, lines in (
+            (";; Support", layer.support),
+            (";; Support interface", layer.support_interface),
+        ):
+            if lines:
+                self._move_to_z(layer.z)
+                self._write_infill(lines, cruise, label, origin=self.last_xy)
+
+    def _write_infill(self, infill, cruise, label=";; Infill", origin=None):
+        self.f.write(label + "\n")
         prev_segment = None
         run_start = 0
         last_feed = None
@@ -383,7 +395,7 @@ class _LayerWriter:
             if idx == 0 or prev_segment.verticies[1] != segment.verticies[0]:
                 last_feed = self._flush_infill_run(infill[run_start:idx], cruise, last_feed)
                 run_start = idx
-                self._infill_travel(prev_segment, segment, cruise)
+                self._infill_travel(prev_segment, segment, cruise, origin)
                 last_feed = cruise
             prev_segment = segment
         self._flush_infill_run(infill[run_start:], cruise, last_feed)
