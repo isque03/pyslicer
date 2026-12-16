@@ -122,12 +122,9 @@ Profiles: `ender3`, `ender5`, `bambu_p1s`, `bambu_p1p`, `bambu_x1c`. Order of pr
 profile, then `--config` files, then CLI flags. **Every profile is UNTESTED ON HARDWARE**;
 each value's source is noted in the YAML under `src/pyslicer/profiles/`.
 
-## Printing at a university MakerSpace
+## Printing Example Flow
 
-> Status: nothing here has been run on a MakerSpace printer. Treat it as a checklist, not a
-> guarantee.
-
-- **Normal flow:** MakerSpace users slice STL files in Orca Slicer and send the result from
+- **Normal flow:** Slice STL files in Orca Slicer and send the result from
   there. pyslicer is an alternative slicer, not a replacement for that workflow.
 - **Printers:** Creality Ender 3 and Ender 5, Bambu Lab P1 and X1 series (exact models
   unconfirmed; all 256 × 256 × 256 mm). Heated beds, 1.75 mm filament, PLA.
