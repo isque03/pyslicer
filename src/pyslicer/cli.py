@@ -311,9 +311,17 @@ def run(args):
 def _slice_and_write(args, model):
     logger = logging.getLogger()
     ch = logging.StreamHandler(sys.stdout)
+    level = logger.level
     logger.addHandler(ch)
     logger.setLevel(logging.DEBUG if args.verbose else logging.INFO)
+    try:
+        _slice_and_write_logged(args, model, logger)
+    finally:  # library callers (slice_file) must not accumulate handlers
+        logger.removeHandler(ch)
+        logger.setLevel(level)
 
+
+def _slice_and_write_logged(args, model, logger):
     sys.setrecursionlimit(6000)
     logger.info("Reading...")
     with Timer() as total_time:

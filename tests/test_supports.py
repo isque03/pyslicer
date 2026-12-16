@@ -247,3 +247,14 @@ def test_slice_file_rejects_unknown_settings_and_cli_runs(tmp_path):
     out = Path(tmp_path / "cli.gcode")
     main([str(stl), str(out), "-l", str(LH), "-n", "1", "--supports"])
     assert ";; Support\n" in out.read_text()
+
+
+def test_slice_file_does_not_leak_log_handlers(tmp_path):
+    import logging
+
+    stl = boxes_stl(tmp_path / "t.stl", T_SHAPE)
+    root = logging.getLogger()
+    before, level = list(root.handlers), root.level
+    slice_file(stl, tmp_path / "a.gcode", layer_height=LH, num_perimeters=1)
+    slice_file(stl, tmp_path / "b.gcode", layer_height=LH, num_perimeters=1)
+    assert root.handlers == before and root.level == level
