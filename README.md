@@ -183,7 +183,7 @@ pyslicer.slice_file("model.stl", "out.gcode", supports=True, layer_height=0.2,
                     support_angle=50, support_pattern="grid")
 ```
 
-Limits of this first version: columnar supports only (no tree/organic), bridges are not given
+Limits of this first version: on small faces the effective angle threshold is a few degrees above `support_angle` (patches under 1 mm² are ignored); columnar supports only (no tree/organic), bridges are not given
 special speed/flow/fan yet, there is no raft, and support time is not counted in the cooling
 slowdown. Always review the preview before printing.
 
